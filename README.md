@@ -47,10 +47,27 @@ plugins:
 ## Configuration
 
 - `sections`: Optional dict of section names to file patterns. Leave it empty/omitted to automatically mirror your `nav` structure (a nav `Section` becomes a heading; a top-level page not inside any section becomes its own heading, named after the page). Provide it to take full manual control over titles/grouping/descriptions — when non-empty, only the pages you list are included and `nav` is ignored.
+- `preserve_markdown` keeps selected Markdown files at their original paths. The default is `[]`.
 - `enable_markdown_urls`: Enable .md URL serving (default: true)
 - `enable_llms_txt`: Generate llms.txt (default: true)
 - `enable_llms_full`: Generate llms-full.txt (default: true)
 - `enable_copy_button`: Add copy button to pages (default: true)
+
+### Publish a Markdown download
+
+For a file that needs its original name and frontmatter, such as an Agent Skill, list its path relative to `docs_dir`.
+
+```yaml
+plugins:
+  - llmstxt-md:
+      preserve_markdown:
+        - SKILL.md
+        - "skills/*/SKILL.md"
+```
+
+A link like `[Download](skills/report/SKILL.md)` in `docs/index.md` now points to the unchanged file at `site/skills/report/SKILL.md`. MkDocs copies it as a static file, so it gets no HTML page or copy button. Patterns are case-sensitive and `*` can span directories.
+
+By default `llms.txt` lists these downloads under **Markdown files**. With explicit `sections`, add the paths to the sections where their links belong. `llms-full.txt` contains only rendered pages.
 
 ## Developer Setup
 
@@ -129,7 +146,7 @@ test-site/
 
 ### Running Tests
 
-Currently manual testing via the test site. Future versions will include automated tests.
+Run `python -m unittest discover -s tests` from the repository root with the plugin installed. The tests build temporary sites and check the generated files.
 
 ### Making Changes
 
