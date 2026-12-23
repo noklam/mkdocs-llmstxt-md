@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## Upcoming
 
 ### Non-breaking
+- `preserve_markdown` can publish selected files such as `SKILL.md` unchanged and link to them from `llms.txt`.
 - `sections` is now optional: leaving it empty automatically derives `llms.txt`/`llms-full.txt` grouping from your `mkdocs.yml` `nav`, so pages added to `nav` no longer need a matching manual entry. Providing a non-empty `sections` still takes full manual control, exactly as before — `nav` is ignored in that case.
 
 ## [0.1.0] - 2025-07-31

@@ -10,6 +10,9 @@ class LLMsTxtConfig(Config):
     sections = config_options.Type(dict, default={})
     """Dictionary mapping section names to lists of file patterns."""
 
+    preserve_markdown = config_options.ListOfItems(config_options.Type(str), default=[])
+    """Source paths or patterns to publish as unchanged Markdown files."""
+
     enable_markdown_urls = config_options.Type(bool, default=True)
     """Whether to serve original markdown at .md URLs."""
 

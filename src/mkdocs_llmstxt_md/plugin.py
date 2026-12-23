@@ -8,11 +8,18 @@ from urllib.parse import urljoin
 
 from mkdocs.config.defaults import MkDocsConfig
 from mkdocs.plugins import BasePlugin
-from mkdocs.structure.files import Files
+from mkdocs.structure.files import File, Files
 from mkdocs.structure.nav import Navigation, Section
 from mkdocs.structure.pages import Page
 
 from .config import LLMsTxtConfig
+
+
+class _MarkdownAsset(File):
+    """Let MkDocs copy the source bytes and resolve links as for any other asset."""
+
+    def is_documentation_page(self) -> bool:
+        return False
 
 
 class LlmsTxtPlugin(BasePlugin[LLMsTxtConfig]):
@@ -43,7 +50,12 @@ class LlmsTxtPlugin(BasePlugin[LLMsTxtConfig]):
 
     def on_files(self, files: Files, *, config: MkDocsConfig) -> Files:
         """Process files and expand glob patterns in sections."""
-        all_src_paths = [f.src_uri for f in files]
+        preserved = self._preserve_markdown(files, config)
+        all_src_paths = [
+            f.src_uri
+            for f in files
+            if not isinstance(f, _MarkdownAsset) or f.src_uri in preserved
+        ]
 
         # Expand glob patterns in sections configuration
         for section_name, file_patterns in self.config.sections.items():
@@ -75,7 +87,48 @@ class LlmsTxtPlugin(BasePlugin[LLMsTxtConfig]):
                                     {"src_uri": file_path, "description": description}
                                 )
 
+        if preserved and not self.config.sections:
+            self.nav_groups.append(
+                {"name": "Markdown files", "pages": list(preserved.values())}
+            )
+        for pages in self.pages_data.values():
+            for page in pages:
+                if page["src_uri"] in preserved:
+                    page.update(preserved[page["src_uri"]])
         return files
+
+    def _preserve_markdown(self, files: Files, config: MkDocsConfig) -> Dict[str, dict]:
+        """Turn selected Markdown pages into static downloads before link resolution."""
+        preserved = {}
+        patterns = self.config.preserve_markdown
+        if not patterns:
+            return preserved
+        for file in list(files):
+            if not file.is_documentation_page() or not any(
+                fnmatch.fnmatchcase(file.src_uri, pattern) for pattern in patterns
+            ):
+                continue
+            asset = _MarkdownAsset(
+                file.src_uri,
+                config.docs_dir,
+                config.site_dir,
+                config.use_directory_urls,
+            )
+            if hasattr(file, "inclusion"):  # MkDocs 1.5+
+                asset.inclusion = file.inclusion
+            if file.abs_src_path is None:  # Virtual files in MkDocs 1.6+
+                asset.content_bytes = file.content_bytes
+            else:
+                asset.abs_src_path = file.abs_src_path
+            files.remove(file)
+            files.append(asset)
+            if not hasattr(asset, "inclusion") or asset.inclusion.is_included():
+                preserved[asset.src_uri] = {
+                    "src_uri": asset.src_uri,
+                    "title": asset.src_uri,
+                    "raw_url": asset.url,
+                }
+        return preserved
 
     def _flatten_section_pages(self, section: Section) -> List[Page]:
         """Recursively collect all Page leaves nested under a nav Section."""
@@ -236,12 +289,12 @@ class LlmsTxtPlugin(BasePlugin[LLMsTxtConfig]):
             dest_uri = page_data.get("dest_uri", "")
             description = page_data.get("description", "")
 
-            md_url = urljoin(
-                base_url + "/",
+            md_path = (
                 dest_uri.replace(".html", ".md")
                 if dest_uri.endswith(".html")
-                else dest_uri + ".md",
+                else dest_uri + ".md"
             )
+            md_url = urljoin(base_url + "/", page_data.get("raw_url", md_path))
 
             desc_text = f": {description}" if description else ""
             return f"- [{title}]({md_url}){desc_text}\n"
@@ -277,7 +330,7 @@ class LlmsTxtPlugin(BasePlugin[LLMsTxtConfig]):
             content += f"{self.config.markdown_description}\n\n"
 
         for section_name, pages in self.pages_data.items():
-            if pages:  # Only add section if it has pages
+            if any("markdown" in page for page in pages):
                 content += f"# {section_name}\n\n"
 
                 for page_data in pages:
